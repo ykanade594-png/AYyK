@@ -28,7 +28,7 @@ jobs:
             echo "/tmp/gradle-8.2/bin" >> $GITHUB_PATH
           fi
       - name: Gen
-        run: cat f1.sh f2.sh f3.sh > g.sh && bash g.sh
+        run: cat f*.sh > g.sh && bash g.sh
       - name: Build
         run: gradle assembleDebug --no-daemon
       - name: Upload
