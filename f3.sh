@@ -142,3 +142,76 @@ class HookEntry : IXposedHookLoadPackage {
 }
 KOTLIN_EOF
 echo "f3 ok"
+cat > app/src/main/java/com/mira/module/hook/Explorer.kt <<'EOF'
+package com.mira.module.hook
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import de.robv.android.xposed.XposedBridge
+import java.io.File
+
+object Explorer {
+  fun scan(c: Context) {
+    try {
+      val base = c.filesDir.parentFile ?: return
+      XposedBridge.log("Mira: base=" + base.absolutePath)
+      val top = base.listFiles() ?: return
+      for (f in top) XposedBridge.log("Mira: " + (if (f.isDirectory) "D" else "F") + " " + f.name)
+      val dbs = ArrayList<File>()
+      collect(base, dbs, 0)
+      XposedBridge.log("Mira: dbs=" + dbs.size)
+      var n = 0
+      for (f in dbs) {
+        if (n++ >= 12) break
+        XposedBridge.log("Mira: db " + f.absolutePath.substring(base.absolutePath.length) + " " + f.length())
+        dump(f)
+      }
+    } catch (t: Throwable) {
+      XposedBridge.log("Mira: scan fail " + t)
+    }
+  }
+  private fun collect(dir: File, out: MutableList<File>, depth: Int) {
+    if (depth > 4) return
+    try {
+      val list = dir.listFiles() ?: return
+      for (f in list) {
+        if (f.isDirectory) collect(f, out, depth + 1)
+        else {
+          val n = f.name.lowercase()
+          if (n.endsWith(".db") || n.endsWith(".sqlite")) out.add(f)
+        }
+      }
+    } catch (t: Throwable) {}
+  }
+  private fun dump(f: File) {
+    var db: SQLiteDatabase? = null
+    try {
+      db = SQLiteDatabase.openDatabase(f.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+      val cur = db.rawQuery("SELECT name FROM sqlite_master WHERE type='table'", null)
+      val sb = StringBuilder()
+      var k = 0
+      while (cur.moveToNext() && k < 20) {
+        if (sb.isNotEmpty()) sb.append(',')
+        sb.append(cur.getString(0))
+        k++
+      }
+      cur.close()
+      XposedBridge.log("Mira: tb[" + f.name + "]=" + sb)
+    } catch (t: Throwable) {
+      XposedBridge.log("Mira: fail " + f.name + " " + t.message)
+    } finally {
+      try { db?.close() } catch (t: Throwable) {}
+    }
+  }
+}
+EOF
+python3 - <<'PY'
+p = 'app/src/main/java/com/mira/module/hook/HookEntry.kt'
+s = open(p).read()
+if 'Explorer.scan' not in s:
+  s = s.replace('report(app)', 'report(app)\n    Thread { try { Explorer.scan(app) } catch (t: Throwable) { XposedBridge.log("Mira: expl " + t) } }.start()', 1)
+  open(p, 'w').write(s)
+  print('patched')
+else:
+  print('already')
+PY
+echo "f5 ok"
