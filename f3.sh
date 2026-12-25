@@ -12,6 +12,7 @@ import android.util.Log as ALog
 import android.view.View
 import android.widget.Toast
 import de.robv.android.xposed.*
+import de.robv.android.xposed.XC_MethodHook.MethodHookParam
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import org.json.JSONObject
 import java.io.File
